@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Teleprompter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a studio tool, calm and quiet so the words carry it.
+   IDEA: the glass of a real prompter rig: black glass, bright words, one reading line.
+   PICTURE: the script itself, large, scrolling over the live front camera.
+   COLOUR and TYPE: black glass, warm white text, tally-light red for recording; Atkinson Hyperlegible.
+   LAYOUT: text fills the top (near the lens), thumb controls in one bottom bar, sheets slide up. */
+:root{color-scheme:dark;--bg:#000;--ink:#f6f1e7;--dim:#9a958c;--glass:rgba(18,18,20,.86);--line:#2c2c30;--red:#ff3b30;--amber:#ffcc4d;
+--fs:44px;--w:92%}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;
+font:17px/1.45 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;overscroll-behavior:none}
+button,input,textarea,select{font:inherit;color:inherit}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s;background:#000}
+#cam.on{opacity:1}#cam.selfie{transform:scaleX(-1)}
+#shade{position:fixed;inset:0;background:linear-gradient(#000e 0%,#000b 45%,#0000 75%);opacity:0;pointer-events:none;transition:opacity .3s}
+body.camon #shade{opacity:1}
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none;
+-webkit-mask-image:linear-gradient(transparent 0,#000 calc(env(safe-area-inset-top) + 40px),#000 70%,transparent 92%);
+mask-image:linear-gradient(transparent 0,#000 calc(env(safe-area-inset-top) + 40px),#000 70%,transparent 92%)}
+#text{position:absolute;left:0;right:0;margin:auto;width:var(--w);font-size:var(--fs);line-height:1.3;font-weight:700;
+white-space:pre-wrap;overflow-wrap:break-word;will-change:transform;text-shadow:0 2px 8px #000a;padding-bottom:80vh}
+#text.mirror{transform-origin:center}
+#mark{position:fixed;left:0;right:0;height:0;border-top:2px solid var(--amber);opacity:.55;pointer-events:none}
+#mark::before,#mark::after{content:"";position:absolute;top:-8px;border:7px solid transparent}
+#mark::before{left:4px;border-left-color:var(--amber)}#mark::after{right:4px;border-right-color:var(--amber)}
+#top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;
+padding:calc(env(safe-area-inset-top) + 6px) 14px 6px;font-size:14px;color:var(--dim);pointer-events:none}
+#rec-tag{display:none;align-items:center;gap:6px;color:#fff;background:var(--red);padding:3px 10px;border-radius:99px;font-weight:700}
+#rec-tag::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1s infinite}
+body.recording #rec-tag{display:inline-flex}
+@keyframes blink{50%{opacity:.2}}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;align-items:center;gap:6px;
+padding:10px 10px calc(env(safe-area-inset-bottom) + 10px);background:linear-gradient(#0000,#000d 40%)}
+.b{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--glass);display:grid;place-items:center;cursor:pointer;padding:0}
+.b svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.b:focus-visible,.chip:focus-visible,.btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.b small{display:none}
+.b.active{background:var(--ink);color:#000}
+#recBtn{width:72px;height:72px;border:4px solid #fff;background:transparent}
+#recBtn i{display:block;width:52px;height:52px;border-radius:50%;background:var(--red);transition:all .2s}
+body.recording #recBtn i{width:28px;height:28px;border-radius:6px}
+#speedPill{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 96px);display:flex;flex-direction:column;gap:6px;align-items:center}
+#speedPill .b{width:44px;height:44px;font-size:22px;font-weight:700}
+#speedPill span{font-size:13px;color:var(--dim);background:var(--glass);padding:2px 8px;border-radius:99px}
+#count{position:fixed;inset:0;display:none;place-items:center;font-size:160px;font-weight:700;color:#fff;background:#0007;pointer-events:none}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 44px);transform:translateX(-50%);max-width:92vw;
+background:#1c1c1f;border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:15px;display:none;z-index:9}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:#141416;border-radius:20px 20px 0 0;
+border-top:1px solid var(--line);padding:8px 18px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .28s;z-index:5}
+.sheet.open{transform:none}
+.sheet h2{font-size:20px;margin:10px 0 12px;display:flex;justify-content:space-between;align-items:center}
+.grab{width:40px;height:5px;border-radius:3px;background:#444;margin:4px auto 0}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
+.tog{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--line)}
+.tog input{width:24px;height:24px;accent-color:var(--amber)}
+textarea{width:100%;min-height:42vh;background:#0b0b0c;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;line-height:1.5;resize:vertical}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn{min-height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:#222226;cursor:pointer;font-weight:700}
+.btn.pri{background:var(--ink);color:#000;border-color:var(--ink)}
+.btn.warn{color:#ff8a80}
+.chip{min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:#1d1d20;cursor:pointer}
+.note{font-size:14px;color:var(--dim);margin:10px 0 0}
+#review video{width:100%;max-height:52vh;border-radius:12px;background:#000}
+#scrim{position:fixed;inset:0;background:#0008;display:none;z-index:4}
+@media (prefers-reduced-motion:reduce){.sheet,#cam{transition:none}#rec-tag::before{animation:none}}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<div id="shade"></div>
+<div id="stage"><div id="text"></div></div>
+<div id="mark"></div>
+<div id="top"><span id="rec-tag">REC <b id="clock">0:00</b></span><span id="status">Tap ▶ to start</span><span id="eta"></span></div>
+<div id="speedPill"><button class="b" id="faster" aria-label="Faster">+</button><span id="spdLbl">3</span><button class="b" id="slower" aria-label="Slower">−</button></div>
+
+<nav id="bar">
+  <button class="b" id="editBtn" aria-label="Edit script"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
+  <button class="b" id="camBtn" aria-label="Camera on or off"><svg viewBox="0 0 24 24"><path d="M3 7h12v10H3z"/><path d="M15 10l6-3v10l-6-3"/><path id="camSlash" d="M2 3l20 18"/></svg></button>
+  <button class="b" id="recBtn" aria-label="Record"><i></i></button>
+  <button class="b" id="playBtn" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 5l12 7-12 7z"/></svg></button>
+  <button class="b" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+</nav>
+<div id="count"></div>
+<div id="toast" role="status"></div>
+<div id="scrim"></div>
+
+<section class="sheet" id="editor" aria-label="Script">
+  <div class="grab"></div>
+  <h2>Script <button class="chip" data-close>Done</button></h2>
+  <textarea id="script" spellcheck="true"></textarea>
+  <div class="btns">
+    <button class="btn" id="pasteBtn">Paste</button>
+    <label class="btn" style="display:inline-flex;align-items:center">Open .txt<input type="file" id="fileIn" accept=".txt,text/plain" hidden></label>
+    <button class="btn warn" id="clearBtn">Clear</button>
+  </div>
+  <p class="note" id="wc"></p>
+</section>
+
+<section class="sheet" id="settings" aria-label="Settings">
+  <div class="grab"></div>
+  <h2>Settings <button class="chip" data-close>Done</button></h2>
+  <div class="row"><label for="spd">Speed</label><input type="range" id="spd" min="1" max="10" step="0.5"><output id="spdOut"></output></div>
+  <div class="row"><label for="fs">Text size</label><input type="range" id="fs" min="24" max="96" step="2"><output id="fsOut"></output></div>
+  <div class="row"><label for="wd">Text width</label><input type="range" id="wd" min="50" max="100" step="2"><output id="wdOut"></output></div>
+  <div class="row"><label for="ln">Reading line</label><input type="range" id="ln" min="15" max="60" step="1"><output id="lnOut"></output></div>
+  <div class="row"><label for="cd">Countdown</label><input type="range" id="cd" min="0" max="5" step="1"><output id="cdOut"></output></div>
+  <label class="tog">Mirror text (for a glass rig)<input type="checkbox" id="mirrorText"></label>
+  <label class="tog">Mirror camera preview (selfie view)<input type="checkbox" id="mirrorCam"></label>
+  <label class="tog">Start scrolling when recording starts<input type="checkbox" id="autoScroll"></label>
+  <label class="tog">Record sound<input type="checkbox" id="withAudio"></label>
+  <p class="note">Tap the text to pause or play. Drag it up or down to move. A Bluetooth keyboard or page-turner works too: space plays and pauses, arrow keys change speed.</p>
+  <p class="note" id="diag"></p>
+</section>
+
+<section class="sheet" id="review" aria-label="Recording">
+  <div class="grab"></div>
+  <h2>Take <span id="takeInfo" class="note" style="margin:0"></span></h2>
+  <video id="playback" playsinline controls></video>
+  <div class="btns">
+    <button class="btn pri" id="saveBtn">Save video</button>
+    <a class="btn" id="dlLink" style="display:inline-flex;align-items:center;text-decoration:none">Download</a>
+    <button class="btn warn" id="discardBtn">Discard</button>
+  </div>
+  <p class="note">On iPhone, Save opens the share sheet: pick “Save Video” to put it in Photos.</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SAMPLE=`Welcome to this test of the teleprompter.
+
+This text scrolls up the screen while you record. Keep your eyes near the top, close to the front camera, and read along the yellow line.
+
+Tap the words to pause. Drag them to go back a line. Use plus and minus on the right to change the speed while you speak.
+
+Turn the camera on with the camera button to see yourself behind the words. Press the red button to record. When you stop, you can watch the take and save it to Photos.
+
+Replace this with your own script using the pencil button.`;
+const store={get(k,d){try{const v=localStorage.getItem('tp.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+set(k,v){try{localStorage.setItem('tp.'+k,JSON.stringify(v))}catch(e){}}};
+const S=Object.assign({spd:3,fs:44,wd:92,ln:28,cd:3,mirrorText:false,mirrorCam:true,autoScroll:true,withAudio:true},store.get('settings',{}));
+let script=store.get('script',SAMPLE);
+let y=0,playing=false,last=0,stream=null,rec=null,chunks=[],recStart=0,clockT=0,take=null,wake=null,dragging=null,camWanted=false;
+const text=$('text'),stage=$('stage');
+
+const toast=(m,ms=3500)=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',ms)};
+const pxPerSec=()=>S.spd*S.spd*4+12; // gentle at low end, quick at high end
+const lineY=()=>innerHeight*S.ln/100;
+
+function render(){
+  text.textContent=script.trim()||'Your script is empty. Tap the pencil to add one.';
+  document.documentElement.style.setProperty('--fs',S.fs+'px');
+  document.documentElement.style.setProperty('--w',S.wd+'%');
+  $('mark').style.top=lineY()+'px';
+  $('cam').classList.toggle('selfie',S.mirrorCam);
+  $('spdLbl').textContent=S.spd;
+  for(const k of ['spd','fs','wd','ln','cd']){$(k).value=S[k]}
+  $('spdOut').textContent=S.spd;$('fsOut').textContent=S.fs+'px';$('wdOut').textContent=S.wd+'%';$('lnOut').textContent=S.ln+'%';$('cdOut').textContent=S.cd?S.cd+'s':'Off';
+  for(const k of ['mirrorText','mirrorCam','autoScroll','withAudio'])$(k).checked=S[k];
+  const words=script.trim().split(/\s+/).filter(Boolean).length;
+  $('wc').textContent=words+' words, about '+Math.max(1,Math.round(words/140))+' min at a normal pace. Saved on this phone.';
+  place();
+}
+function place(){
+  const max=text.scrollHeight-innerHeight*0.8;
+  if(y>max)y=max; if(y<0)y=0;
+  const sx=S.mirrorText?-1:1;
+  text.style.transform=`translateY(${lineY()-y-S.fs*0.9}px) scaleX(${sx})`;
+  const left=Math.max(0,(max-y)/pxPerSec());
+  $('eta').textContent=playing||y>0?Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0')+' left':'';
+}
+function frame(t){
+  if(playing){const dt=Math.min(.1,(t-last)/1000);y+=pxPerSec()*dt;
+    if(y>=text.scrollHeight-innerHeight*0.8){playing=false;setPlayIcon()}}
+  last=t;place();requestAnimationFrame(frame);
+}
+function setPlayIcon(){$('playIco').innerHTML=playing?'<path d="M8 5v14M16 5v14"/>':'<path d="M7 5l12 7-12 7z"/>';
+  $('status').textContent=playing?'Scrolling':(y>0?'Paused':'Tap ▶ to start')}
+function countdown(n){return new Promise(res=>{if(!n)return res();const c=$('count');c.style.display='grid';
+  const tick=()=>{if(n===0){c.style.display='none';return res()}c.textContent=n--;setTimeout(tick,1000)};tick()})}
+async function play(on){
+  if(on===playing)return;
+  if(on&&y===0&&!rec)await countdown(S.cd);
+  playing=on;setPlayIcon();keepAwake(on||!!rec);
+}
+async function keepAwake(on){try{if(on&&!wake&&navigator.wakeLock){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}
+  else if(!on&&wake){await wake.release();wake=null}}catch(e){}}
+
+/* camera */
+async function camOn(){
+  if(stream)return true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast(window.isSecureContext?'This browser has no camera access.':'The camera needs an https:// page.');return false}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:S.withAudio});
+  }catch(e){
+    toast(e.name==='NotAllowedError'?'Camera was blocked. In this Claude viewer that is expected: open the hosted copy in Safari to test the camera.':'Camera failed: '+e.name,6000);
+    return false}
+  const v=$('cam');v.srcObject=stream;v.classList.add('on');document.body.classList.add('camon');$('camBtn').classList.add('active');$('camSlash').style.display='none';
+  const s=stream.getVideoTracks()[0].getSettings();$('diag').textContent='Camera: '+(s.width||'?')+'×'+(s.height||'?')+' at '+(s.frameRate?Math.round(s.frameRate):'?')+' fps. Recorder format: '+(pickType()||'browser default')+'.';
+  return true;
+}
+function camOff(){
+  if(rec){ // keep recording, just hide the preview
+    $('cam').classList.remove('on');document.body.classList.remove('camon');$('camBtn').classList.remove('active');$('camSlash').style.display='';
+    toast('Preview hidden. Still recording.');return}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  const v=$('cam');v.srcObject=null;v.classList.remove('on');document.body.classList.remove('camon');$('camBtn').classList.remove('active');$('camSlash').style.display='';
+}
+$('camBtn').onclick=async()=>{
+  const showing=$('cam').classList.contains('on');
+  if(showing){camWanted=false;camOff()}
+  else if(stream){$('cam').classList.add('on');document.body.classList.add('camon');$('camBtn').classList.add('active');$('camSlash').style.display='none'}
+  else{camWanted=await camOn()}
+};
+
+/* recording */
+function pickType(){if(!window.MediaRecorder)return'';
+  for(const t of ['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))return t;return''}
+async function startRec(){
+  if(!window.MediaRecorder){toast('This browser cannot record video.');return}
+  const hadCam=!!stream;
+  if(!await camOn())return;
+  if(!hadCam){camWanted=false} // camera started only for this take
+  const type=pickType();chunks=[];
+  try{rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8e6}:{})}catch(e){rec=new MediaRecorder(stream)}
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=finishRec;
+  await countdown(S.cd);
+  rec.start(1000);recStart=Date.now();document.body.classList.add('recording');keepAwake(true);
+  clockT=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},250);
+  if(S.autoScroll){playing=true;setPlayIcon()}
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();playing=false;setPlayIcon()}
+function finishRec(){
+  clearInterval(clockT);document.body.classList.remove('recording');
+  const type=(rec&&rec.mimeType)||(chunks[0]&&chunks[0].type)||'video/mp4';rec=null;keepAwake(false);
+  const blob=new Blob(chunks,{type});const ext=type.includes('webm')?'webm':'mp4';
+  const name='take-'+new Date().toLocaleString('sv').replace(/[: ]/g,'-').slice(0,16)+'.'+ext;
+  if(take)URL.revokeObjectURL(take.url);
+  take={blob,name,url:URL.createObjectURL(blob)};
+  $('playback').src=take.url;$('dlLink').href=take.url;$('dlLink').download=name;
+  $('takeInfo').textContent=(blob.size/1048576).toFixed(1)+' MB, '+ext.toUpperCase();
+  if(!camWanted&&!$('cam').classList.contains('on'))camOff();
+  openSheet('review');
+}
+$('recBtn').onclick=()=>rec?stopRec():startRec();
+$('saveBtn').onclick=async()=>{
+  if(!take)return;const f=new File([take.blob],take.name,{type:take.blob.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+  $('dlLink').click();toast('If nothing happened, sharing and downloads are blocked here. Use the hosted copy.',6000);
+};
+$('discardBtn').onclick=()=>{if(take)URL.revokeObjectURL(take.url);take=null;$('playback').removeAttribute('src');closeSheet()};
+
+/* sheets */
+function openSheet(id){closeSheet();$(id).classList.add('open');$('scrim').style.display='block';if(playing){playing=false;setPlayIcon()}}
+function closeSheet(){for(const s of document.querySelectorAll('.sheet'))s.classList.remove('open');$('scrim').style.display='none'}
+$('scrim').onclick=closeSheet;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+$('editBtn').onclick=()=>{$('script').value=script;openSheet('editor')};
+$('setBtn').onclick=()=>openSheet('settings');
+$('script').oninput=e=>{script=e.target.value;store.set('script',script);y=0;render()};
+$('clearBtn').onclick=()=>{$('script').value='';script='';store.set('script','');render();$('script').focus()};
+$('pasteBtn').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t){$('script').value=t;$('script').dispatchEvent(new Event('input'))}}catch(e){toast('Paste was blocked. Long-press in the box and choose Paste.')}};
+$('fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('script').value=await f.text();$('script').dispatchEvent(new Event('input'))};
+for(const k of ['spd','fs','wd','ln','cd'])$(k).oninput=e=>{S[k]=+e.target.value;store.set('settings',S);render()};
+for(const k of ['mirrorText','mirrorCam','autoScroll','withAudio'])$(k).onchange=e=>{S[k]=e.target.checked;store.set('settings',S);render()};
+const nudge=d=>{S.spd=Math.min(10,Math.max(1,S.spd+d));store.set('settings',S);render()};
+$('faster').onclick=()=>nudge(.5);$('slower').onclick=()=>nudge(-.5);
+$('playBtn').onclick=()=>play(!playing);
+
+/* touch on the text: tap toggles, drag scrubs */
+stage.addEventListener('pointerdown',e=>{dragging={y0:e.clientY,start:y,moved:false,was:playing};playing=false});
+stage.addEventListener('pointermove',e=>{if(!dragging)return;const d=e.clientY-dragging.y0;if(Math.abs(d)>6)dragging.moved=true;
+  if(dragging.moved){y=dragging.start-d;place()}});
+stage.addEventListener('pointerup',()=>{if(!dragging)return;const d=dragging;dragging=null;
+  if(!d.moved){if(d.was){playing=false;setPlayIcon()}else play(true)}else{playing=d.was;setPlayIcon()}});
+stage.addEventListener('pointercancel',()=>{if(dragging){playing=dragging.was;dragging=null}});
+addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT')return;
+  if(e.key===' '||e.key==='Enter'||e.key==='PageDown'){e.preventDefault();play(!playing)}
+  else if(e.key==='ArrowUp'||e.key==='ArrowRight')nudge(.5);else if(e.key==='ArrowDown'||e.key==='ArrowLeft')nudge(-.5);
+  else if(e.key==='PageUp'||e.key==='Home'){y=0;place()}});
+addEventListener('resize',render);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec){stopRec();toast('Recording stopped when the app went to the background.')}});
+
+render();setPlayIcon();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
