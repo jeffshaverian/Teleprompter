@@ -72,6 +72,9 @@ textarea{width:100%;min-height:42vh;background:#0b0b0c;border:1px solid var(--li
 .btn.warn{color:#ff8a80}
 .chip{min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:#1d1d20;cursor:pointer}
 .note{font-size:14px;color:var(--dim);margin:10px 0 0}
+.rrow{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--line)}
+.rrow span{color:var(--dim);font-size:14px;margin-left:auto;text-align:right}
+.chip.learning{background:var(--amber);color:#000}
 #review video{width:100%;max-height:52vh;border-radius:12px;background:#000}
 #scrim{position:fixed;inset:0;background:#0008;display:none;z-index:4}
 @media (prefers-reduced-motion:reduce){.sheet,#cam{transition:none}#rec-tag::before{animation:none}}
@@ -120,7 +123,12 @@ textarea{width:100%;min-height:42vh;background:#0b0b0c;border:1px solid var(--li
   <label class="tog">Mirror camera preview (selfie view)<input type="checkbox" id="mirrorCam"></label>
   <label class="tog">Start scrolling when recording starts<input type="checkbox" id="autoScroll"></label>
   <label class="tog">Record sound<input type="checkbox" id="withAudio"></label>
-  <p class="note">Tap the text to pause or play. Drag it up or down to move. A Bluetooth keyboard or page-turner works too: space plays and pauses, arrow keys change speed.</p>
+  <p class="note">Tap the text to pause or play. Drag it up or down to move.</p>
+  <h2 style="font-size:17px;margin-top:20px">Remote buttons</h2>
+  <p class="note" style="margin-top:0">Pair your Bluetooth remote with the iPhone, then tap Learn and press the button you want for that action.</p>
+  <div id="remoteRows"></div>
+  <p class="note" id="lastIn" aria-live="polite">Last input from a remote or keyboard: none yet.</p>
+  <div class="btns"><button class="btn" id="resetMap">Reset buttons</button></div>
   <p class="note" id="diag"></p>
 </section>
 
@@ -184,7 +192,7 @@ function place(){
 function frame(t){
   if(playing){const dt=Math.min(.1,(t-last)/1000);y+=pxPerSec()*dt;
     if(y>=text.scrollHeight-innerHeight*0.8){playing=false;setPlayIcon()}}
-  last=t;place();requestAnimationFrame(frame);
+  pollPads();last=t;place();requestAnimationFrame(frame);
 }
 function setPlayIcon(){$('playIco').innerHTML=playing?'<path d="M8 5v14M16 5v14"/>':'<path d="M7 5l12 7-12 7z"/>';
   $('status').textContent=playing?'Scrolling':(y>0?'Paused':'Tap ▶ to start')}
@@ -286,10 +294,32 @@ stage.addEventListener('pointermove',e=>{if(!dragging)return;const d=e.clientY-d
 stage.addEventListener('pointerup',()=>{if(!dragging)return;const d=dragging;dragging=null;
   if(!d.moved){if(d.was){playing=false;setPlayIcon()}else play(true)}else{playing=d.was;setPlayIcon()}});
 stage.addEventListener('pointercancel',()=>{if(dragging){playing=dragging.was;dragging=null}});
-addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT')return;
-  if(e.key===' '||e.key==='Enter'||e.key==='PageDown'){e.preventDefault();play(!playing)}
-  else if(e.key==='ArrowUp'||e.key==='ArrowRight')nudge(.5);else if(e.key==='ArrowDown'||e.key==='ArrowLeft')nudge(-.5);
-  else if(e.key==='PageUp'||e.key==='Home'){y=0;place()}});
+/* remote buttons: keyboard keys, gamepad buttons/sticks, media keys */
+const ACTIONS=[['play','Play / pause'],['faster','Faster'],['slower','Slower'],['back','Back a little'],['top','Back to top'],['rec','Record / stop']];
+const DEF_MAP={play:['k:Space','k:Enter','k:PageDown','g:b0','m:play'],faster:['k:ArrowUp','k:ArrowRight','g:up','m:next'],slower:['k:ArrowDown','k:ArrowLeft','g:down','m:prev'],back:['k:PageUp','g:b1'],top:['k:Home'],rec:['g:b3']};
+let MAP=Object.assign({},DEF_MAP,store.get('remote',{}));let learning=null;
+const label=c=>c.replace(/^k:/,'Key ').replace(/^g:b(\d+)/,'Controller button $1').replace(/^g:(up|down|left|right)/,'Stick $1').replace(/^m:/,'Media ');
+function drawRemote(){$('remoteRows').innerHTML=ACTIONS.map(([a,n])=>`<div class="rrow"><b>${n}</b><span>${(MAP[a]||[]).map(label).join(', ')||'None'}</span><button class="chip${learning===a?' learning':''}" data-learn="${a}">${learning===a?'Press now…':'Learn'}</button></div>`).join('');
+  document.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>{learning=learning===b.dataset.learn?null:b.dataset.learn;drawRemote()})}
+function act(a){({play:()=>play(!playing),faster:()=>nudge(.5),slower:()=>nudge(-.5),back:()=>{y-=S.fs*3;place()},top:()=>{y=0;place()},rec:()=>rec?stopRec():startRec()})[a]?.()}
+function input(code){
+  $('lastIn').textContent='Last input from a remote or keyboard: '+label(code)+'.';
+  if(learning){for(const k in MAP)MAP[k]=(MAP[k]||[]).filter(c=>c!==code);MAP[learning]=[code,...(MAP[learning]||[])];store.set('remote',MAP);learning=null;drawRemote();return true}
+  for(const [a] of ACTIONS)if((MAP[a]||[]).includes(code)){act(a);return true}
+  return false}
+$('resetMap').onclick=()=>{MAP=Object.assign({},DEF_MAP);store.set('remote',{});learning=null;drawRemote()};
+addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||(e.target.tagName==='INPUT'&&!learning))return;
+  if(e.repeat)return;const code='k:'+(e.code||e.key||('kc'+e.keyCode));
+  if(input(code))e.preventDefault()});
+const padPrev={};
+function pollPads(){if(!navigator.getGamepads)return;for(const p of navigator.getGamepads()){if(!p)continue;
+  const now={};p.buttons.forEach((b,i)=>now['g:b'+i]=b.pressed||b.value>.5);
+  const ax=p.axes||[];now['g:left']=ax[0]<-.6;now['g:right']=ax[0]>.6;now['g:up']=ax[1]<-.6;now['g:down']=ax[1]>.6;
+  for(const c in now){const k=p.index+c;if(now[c]&&!padPrev[k])input(c);padPrev[k]=now[c]}}}
+addEventListener('gamepadconnected',e=>toast('Controller connected: '+e.gamepad.id));
+if('mediaSession' in navigator){for(const [ev,c] of [['play','m:play'],['pause','m:play'],['nexttrack','m:next'],['previoustrack','m:prev']])
+  try{navigator.mediaSession.setActionHandler(ev,()=>input(c))}catch(e){}}
+drawRemote();
 addEventListener('resize',render);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec){stopRec();toast('Recording stopped when the app went to the background.')}});
 
